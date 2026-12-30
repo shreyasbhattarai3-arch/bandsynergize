@@ -1,20 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CLOUD, fetchMembers, saveMember, joinPresence } from '../lib/cloud';
 
-// Who's in a project. With collaboration set up (Supabase), it's real: everyone
-// who has opened the song, with a green ring on those who are in it right now.
-// Without it, there's no one to see, so it shows sample bandmates as before.
+// Who's in a project: everyone who has opened the song, with a green ring on
+// those who are in it right now. Without collaboration set up, it's just you.
 
 const USER_KEY = 'bandSynergizeUser';
 // Avatar colors from the palette. Green is left out: it means "here now".
 const COLORS = ['#00b0ff', '#fcc9e7', '#d9e3ef'];
-
-const SAMPLE_BANDMATES = [
-  { id: 'demo-1', name: 'Maya Chen', color: '#fcc9e7' },
-  { id: 'demo-2', name: 'Leo Park', color: '#d9e3ef' },
-  { id: 'demo-3', name: 'Sam Rivera', color: '#00b0ff' },
-  { id: 'demo-4', name: 'Jo Okafor', color: '#fcc9e7' },
-];
 
 // crypto.randomUUID only exists on https/localhost, so fall back elsewhere.
 function makeId() {
@@ -49,13 +41,6 @@ function loadUser() {
   return user;
 }
 
-// Small stable hash so each project shows the same sample people every time.
-function hash(str) {
-  let h = 0;
-  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
-  return Math.abs(h);
-}
-
 export function usePresence(songId) {
   const [me, setMe] = useState(loadUser);
   const meRef = useRef(me);
@@ -88,15 +73,8 @@ export function usePresence(songId) {
 
   const members = useMemo(() => {
     if (!songId) return [];
-    if (!CLOUD) {
-      const h = hash(songId);
-      const count = 2 + (h % 3); // 2-4 sample bandmates
-      const others = SAMPLE_BANDMATES.slice(0, count).map((m, i) => ({
-        ...m,
-        online: ((h >> i) & 1) === 1,
-      }));
-      return [{ ...me, online: true }, ...others].sort((a, b) => b.online - a.online);
-    }
+    // Without collaboration set up, it's just you.
+    if (!CLOUD) return [{ ...me, online: true }];
     const here = new Set(online.map((m) => m.id));
     const byId = new Map();
     [...known, ...online].forEach((m) => byId.set(m.id, { ...byId.get(m.id), ...m }));
