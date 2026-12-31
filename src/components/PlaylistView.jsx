@@ -11,7 +11,7 @@ import { useMixer } from '../hooks/useMixer';
 import TempoPopover, { POP_W } from './TempoPopover';
 import AudioSettings from './AudioSettings';
 import { useAudioDevices, describeError, measureInputLatency } from '../lib/audioDevices';
-import { buildMap, barToSec, secToBar, segAtBar, segAtSec } from '../lib/timing';
+import { buildMap, barToSec, secToBar, segAtBar, segAtSec, nearestLine } from '../lib/timing';
 import { getSegments, durationsOf } from '../lib/tracks';
 import { renderMix, renderClickTrack, encodeWav, downloadBlob, safeFileName } from '../lib/exportAudio';
 import { cutRange, moveClip, splitClip, clipAt, overlayClip } from '../lib/clips';
@@ -885,6 +885,13 @@ export default function PlaylistView({
     return total > 0 && (Math.abs(barSec - sec) / total) * width <= SNAP_PX ? barSec : null;
   };
 
+  // Pull a time onto the grid line (beat or bar) under the pointer, when one is
+  // within a few pixels. Used when clicking or dragging the playhead.
+  const snapToLine = (sec, width) => {
+    const line = nearestLine(map, total, width, sec);
+    return line != null && (Math.abs(line - sec) / total) * width <= SNAP_PX ? line : null;
+  };
+
   const onPointerDown = (e) => {
     if (busy || e.button !== 0 || e.ctrlKey) return;
     const { r, t } = timeAt(e);
@@ -915,7 +922,7 @@ export default function PlaylistView({
       setCursor(zone === 'move' ? 'grabbing' : 'ew-resize');
       return;
     }
-    dragRef.current = { kind: 'click', x: e.clientX, anchor: t, moved: false };
+    dragRef.current = { kind: 'click', x: e.clientX, anchor: t, moved: false, width: r.width };
   };
   const onPointerMove = (e) => {
     const d = dragRef.current;
@@ -936,7 +943,7 @@ export default function PlaylistView({
     if (!d.moved) return;
     const { t } = timeAt(e);
     if (d.kind === 'playhead') {
-      mixer.seek(snapTime(t, d.width) ?? t);
+      mixer.seek(snapToLine(t, d.width) ?? t);
       return;
     }
     if (d.kind === 'ruler') {
@@ -1027,7 +1034,8 @@ export default function PlaylistView({
       } else {
         setSelection(null);
       }
-      mixer.seek(d.anchor);
+      // Clicking on (or right next to) a grid line puts the playhead exactly on it.
+      mixer.seek(snapToLine(d.anchor, d.width) ?? d.anchor);
       return;
     }
     if ((d.kind === 'move' || d.kind === 'trim') && d.latest) {

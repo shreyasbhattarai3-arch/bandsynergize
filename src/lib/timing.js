@@ -87,3 +87,26 @@ export function forEachBar(segs, total, cb) {
     }
   });
 }
+
+// The grid line drawn nearest to `sec`: beat lines when they're shown (zoomed in
+// enough), otherwise the bar lines that are shown, plus tempo / meter changes.
+export function nearestLine(segs, total, width, sec) {
+  if (!(total > 0) || !width) return null;
+  const step = gridStep(segs, total, width);
+  const s = segAtSec(segs, Math.max(0, sec));
+  const cands = [s.startSec];
+  if (s.endBar !== Infinity) cands.push(s.startSec + (s.endBar - s.startBar) * s.barSec);
+  if (step === 1 && (s.beatSec / total) * width >= 14) {
+    const k = Math.floor((sec - s.startSec) / s.beatSec);
+    cands.push(s.startSec + k * s.beatSec, s.startSec + (k + 1) * s.beatSec);
+  } else {
+    const b = Math.floor(secToBar(segs, sec) / step) * step;
+    cands.push(barToSec(segs, b), barToSec(segs, b + step));
+  }
+  let best = null;
+  cands.forEach((c) => {
+    if (c < 0 || c > total + 1e-6) return;
+    if (best == null || Math.abs(c - sec) < Math.abs(best - sec)) best = c;
+  });
+  return best;
+}
